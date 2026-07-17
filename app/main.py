@@ -1,7 +1,7 @@
 import json
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, APIRouter, HTTPException, BackgroundTasks, status, Query
+from fastapi import FastAPI, APIRouter, HTTPException, BackgroundTasks, status, Query, UploadFile, File
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -16,6 +16,9 @@ from app.schemas import (
     SearchRequest,
     ExtractRequest,
     WebSearchRequest,
+    ExtractVisualsRequest,
+    ReinspectPageRequest,
+    VisionQARequest,
 )
 from app.services.llm_service import chat_stream, summarize_text, get_embedding, chat_with_tools
 from app.services.vector_service import (
@@ -27,6 +30,13 @@ from app.services.vector_service import (
 )
 from app.services.document_service import extract_text
 from app.services.search_service import unified_web_search
+from app.services.vision_service import (
+    extract_visuals_from_pdf,
+    reinspect_page,
+    describe_image,
+    process_and_compress_image,
+)
+import base64
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -231,6 +241,87 @@ async def handle_web_search(payload: WebSearchRequest):
     try:
         result = await unified_web_search(payload.query, max_results=payload.max_results)
         return {"result": result}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        )
+
+
+@router.post("/vision/compress")
+async def handle_vision_compress(file: UploadFile = File(...)):
+    try:
+        content = await file.read()
+        compressed = process_and_compress_image(content)
+        b64_str = base64.b64encode(compressed).decode("utf-8")
+        return {"base64_image": b64_str}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        )
+
+
+@router.post("/vision/extract_visuals")
+async def handle_extract_visuals(payload: ExtractVisualsRequest):
+    try:
+        visuals = extract_visuals_from_pdf(payload.pdf_path)
+        return {"visuals": visuals}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        )
+
+
+@router.post("/vision/reinspect")
+async def handle_reinspect(payload: ReinspectPageRequest):
+    try:
+        desc = await reinspect_page(
+            pdf_path=payload.pdf_path,
+            page_number=payload.page_number,
+            specific_question=payload.specific_question,
+        )
+        return {"description": desc}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        )
+
+
+@router.post("/vision/qa")
+async def handle_vision_qa(payload: VisionQARequest):
+    try:
+        desc = await describe_image(payload.base64_image)
+        # In describe_image, it uses a generic system prompt. If the user provided a specific question,
+        # we want to ask Ollama vision model with that question specifically, similar to reinspect_page.
+        # Let's write inline logic to query Ollama directly with their custom question and this image.
+        prompt = (
+            f"Look at this image. Answer the following question based on the visual contents: {payload.question}"
+        )
+        import httpx
+        async with httpx.AsyncClient(timeout=300) as client:
+            response = await client.post(
+                f"{settings.ollama_base_url}/api/generate",
+                json={
+                    "model": settings.ollama_vision_model,
+                    "prompt": prompt,
+                    "images": [payload.base64_image],
+                    "stream": False,
+                    "think": False,
+                    "options": {
+                        "num_ctx": 4096,
+                    },
+                    "keep_alive": "10s",
+                }
+            )
+            response.raise_for_status()
+            res_data = response.json()
+            desc = res_data.get("response", "").strip()
+            if not desc:
+                desc = res_data.get("thinking", "").strip()
+            return {"description": desc}
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

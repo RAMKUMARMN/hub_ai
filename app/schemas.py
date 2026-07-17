@@ -59,3 +59,18 @@ class ExtractRequest(BaseModel):
 class WebSearchRequest(BaseModel):
     query: str
     max_results: int = 5
+
+
+class ExtractVisualsRequest(BaseModel):
+    pdf_path: str
+
+
+class ReinspectPageRequest(BaseModel):
+    pdf_path: str
+    page_number: int
+    specific_question: str
+
+
+class VisionQARequest(BaseModel):
+    base64_image: str
+    question: str

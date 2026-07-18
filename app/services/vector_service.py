@@ -155,6 +155,7 @@ async def get_ollama_embedding(text: str, prefix_type: str | None = None) -> lis
             json={
                 "model": settings.ollama_embed_model,
                 "prompt": formatted_text,
+                "keep_alive": "30s",
             },
         )
         response.raise_for_status()

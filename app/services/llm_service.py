@@ -125,6 +125,7 @@ async def chat_with_tools(
         "options": {
             "num_ctx": 16384,
             "num_predict": -1,
+            "temperature": 0.0 if tools else 0.7, # Enforce deterministic output to prevent XML drift when tools are active
         },
         "keep_alive": "5m",
     }

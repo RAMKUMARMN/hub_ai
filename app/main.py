@@ -1,7 +1,7 @@
 import json
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, APIRouter, HTTPException, BackgroundTasks, status, Query, UploadFile, File
+from fastapi import FastAPI, APIRouter, HTTPException, BackgroundTasks, status, Query, UploadFile, File, Request, Depends
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
@@ -41,6 +41,16 @@ import base64
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+async def verify_api_key(request: Request):
+    if settings.ai_api_key:
+        key = request.headers.get("X-AI-API-Key")
+        if key != settings.ai_api_key:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid API key",
+            )
 
 
 def _safe_error(exc: Exception, context: str = "AI service") -> tuple[int, str]:
@@ -90,7 +100,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-router = APIRouter(prefix="/api/v1")
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(verify_api_key)])
+
 
 
 @router.post("/chat/stream")

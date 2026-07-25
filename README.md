@@ -134,3 +134,4 @@ If `AI_API_KEY` is configured in `.env`, include the header in your HTTP request
 ```http
 X-AI-API-Key: your_secret_api_key
 ```
+- **Health Check:** [http://localhost:8003/openapi.json](http://localhost:8003/openapi.json)

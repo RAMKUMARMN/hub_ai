@@ -3,11 +3,29 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    # Shares your Linux host's network directly.
-    # This allows the container to connect to "localhost" on your device directly.
-    network_mode: "host"
+    container_name: cixiohub_ai
+    ports:
+      - "8003:8003"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # To use native Linux host networking directly, uncomment network_mode and comment out ports/extra_hosts:
+    # network_mode: "host"
     volumes:
-      # Mount codebase for local hot-reloads during development
       - .:/app
+      # Persist HuggingFace model cache across container restarts
+      - hf_cache:/app/.hf_cache
     env_file:
       - .env
+    environment:
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - QDRANT_URL=http://host.docker.internal:6333
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8003/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  hf_cache:
